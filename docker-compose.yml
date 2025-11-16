@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: incidents_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-incidents_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-incidents_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-incidents_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-incidents_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: incidents_app
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-incidents_user}:${POSTGRES_PASSWORD:-incidents_pass}@postgres:5432/${POSTGRES_DB:-incidents_db}
+      DATABASE_URL_SYNC: postgresql://${POSTGRES_USER:-incidents_user}:${POSTGRES_PASSWORD:-incidents_pass}@postgres:5432/${POSTGRES_DB:-incidents_db}
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8000
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: sh -c "alembic upgrade head && uvicorn src.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  postgres_data:
